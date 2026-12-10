@@ -13,22 +13,22 @@
 ## Proposta e Objetivos
 A identificação visual de espécies marinhas costuma depender de conhecimento técnico ou guias manuais. Este projeto propõe uma prova de conceito (MVP) de classificação automática de espécies de peixes a partir de fotografias, validando todo o ciclo de aprendizado de máquina:
 
-1. **Coleta e limpeza de dados** a partir de uma base pública;
-2. **Extração de atributos visuais** leve e reprodutível;
-3. **Treinamento, validação e avaliação** com métricas de classificação;
+1. **Coleta, curadoria e limpeza de dados** a partir de uma base pública;
+2. **Extração de atributos visuais** combinando **cor e silhueta (forma)** de maneira leve e reprodutível;
+3. **Treinamento, validação cruzada e ajustes (Etapa 4)** com métricas formais de classificação;
 4. **Entrega de protótipo funcional** executável tanto no Google Colab quanto diretamente no navegador, sem necessidade de servidor.
 
 ### Espécies Reconhecidas
-- *Caranx melampygus* (26 imagens)
-- *Lutjanus bohar* (21 imagens)
+- *Lutjanus bohar* (22 imagens)
+- *Lutjanus sebae* (18 imagens)
 - *Oxymonacanthus longirostris* (26 imagens)
 
 ---
 
 ## Base de Dados
-- **Fonte:** [Fish Species Image Data — Kaggle](https://www.kaggle.com/datasets/sripaadsrinivasan/fish-species-image-data) (Sripaad Srinivasan).
-- **Pré-processamento:** utilização das imagens recortadas (`cropped`), remoção de ilustrações/desenhos (`sketches`) e eliminação de duplicatas exatas por hash SHA-256.
-- **Divisão estratificada (`random_state=42`):** 73 imagens válidas no total, sendo **54 para treino (75%)** e **19 para teste reservado (25%)**.
+- **Fonte:** subconjunto curado do [Fish Species Image Data — Kaggle](https://www.kaggle.com/datasets/sripaadsrinivasan/fish-species-image-data) (Sripaad Srinivasan).
+- **Pré-processamento:** seleção das fotografias das três espécies estudadas, normalização de orientação EXIF e eliminação de duplicatas exatas por hash SHA-256.
+- **Divisão estratificada (`random_state=42`):** 66 imagens válidas no total, sendo **49 para treino (75%)** e **17 para teste reservado (25%)**.
 
 ---
 
@@ -40,39 +40,54 @@ A identificação visual de espécies marinhas costuma depender de conhecimento 
 ---
 
 ## Como o Modelo Funciona
-Para cada imagem, é feita uma amostragem uniforme em grade `72 × 72` e são extraídos histogramas de 8 faixas em 8 canais de cor (`R`, `G`, `B`, `R-G`, `G-B`, `R-B`, saturação/amplitude e luminosidade média) sobre três regiões:
-1. Imagem inteira (`0:72, 0:72`)
-2. Região intermediária (`18:54, 12:60`)
-3. Região central (`24:48, 24:48`)
+Para cada imagem, é feita uma amostragem uniforme em grade `72 × 72` e são extraídos **320 atributos**:
 
-Cada histograma recebe normalização por raiz quadrada, resultando em um vetor de **192 atributos** alimentado a uma **Regressão Logística multinomial** (`C=3`). Na inferência, aplica-se a função **Softmax** para exibir a probabilidade estimada de cada espécie.
+1. **Atributos de Cor (192 valores):** histogramas de 8 faixas em 8 canais (`R`, `G`, `B`, `R-G`, `G-B`, `R-B`, saturação e luminosidade média) sobre três regiões (imagem inteira, região intermediária e região central), com normalização por raiz quadrada.
+2. **Atributos de Silhueta / Formato (128 valores):** descritor **HOG simplificado** (*Histogram of Oriented Gradients*) calculado sobre a imagem em escala de cinza, dividindo a grade em `4 × 4` células com 8 orientações de gradiente e normalização L2.
+
+Os 320 atributos alimentam uma **Regressão Logística multinomial** (`C=3`). Na inferência, aplica-se a função **Softmax** para exibir a probabilidade estimada de cada espécie, além de um alerta automático quando a confiança fica abaixo de 60% ou quando a imagem possui poucos contornos detectados.
 
 ---
 
-## Resultados (Conjunto de Teste Reservado)
-- **Acurácia geral:** **84,2%** (16 acertos em 19 imagens)
+## Etapa 4 — Testes, Melhorias e Resultados
+
+### Evolução: Só Cor vs. Cor + Silhueta (Validação Cruzada no Treino)
+Na versão inicial (baseada apenas em histogramas de cor), o modelo sofria com variações de iluminação subaquática e confundia espécies com paleta parecida. A inclusão de atributos de **silhueta (HOG)** gerou um ganho de mais de **20 pontos percentuais** na validação cruzada:
+
+| Modelo / Conjunto de Atributos | Acurácia CV (média) | Desvio padrão |
+| :--- | :---: | :---: |
+| Só Cor (192) · LogisticRegression (`C=3.0`) | 75,3% | ± 12,4% |
+| Cor + Silhueta (320) · LogisticRegression (`C=0.5`) | **95,8%** | ± 5,2% |
+| Cor + Silhueta (320) · LogisticRegression (`C=1.0`) | 93,8% | ± 5,1% |
+| Cor + Silhueta (320) · LogisticRegression (`C=3.0`) | 93,8% | ± 5,1% |
+| Cor + Silhueta (320) · LogisticRegression (`C=10.0`) | 93,8% | ± 5,1% |
+| Cor + Silhueta (320) · SVM (`RBF, C=3.0`) | **95,8%** | ± 5,2% |
+| Cor + Silhueta (320) · RandomForest (`200 árvores`) | **95,8%** | ± 5,2% |
+
+### Avaliação Final no Conjunto de Teste Reservado (17 imagens)
+- **Acurácia geral:** **94,1%** (16 acertos em 17 imagens)
+- **F1-score Macro:** **93,3%** | **F1-score Ponderado:** **94,2%**
 
 | Espécie | Precisão | Recall | F1-score | Suporte |
 | :--- | :---: | :---: | :---: | :---: |
-| *Caranx melampygus* | 100,0% | 57,1% | 72,7% | 7 |
-| *Lutjanus bohar* | 62,5% | 100,0% | 76,9% | 5 |
+| *Lutjanus bohar* | 100,0% | 83,3% | 90,9% | 6 |
+| *Lutjanus sebae* | 80,0% | 100,0% | 88,9% | 4 |
 | *Oxymonacanthus longirostris* | 100,0% | 100,0% | 100,0% | 7 |
 
 ### Matriz de Confusão (linhas = real, colunas = previsto)
 
-| Real \ Previsto | *Caranx melampygus* | *Lutjanus bohar* | *Oxymonacanthus longirostris* |
+| Real \ Previsto | *Lutjanus bohar* | *Lutjanus sebae* | *Oxymonacanthus longirostris* |
 | :--- | :---: | :---: | :---: |
-| ***Caranx melampygus*** | 4 | 3 | 0 |
-| ***Lutjanus bohar*** | 0 | 5 | 0 |
+| ***Lutjanus bohar*** | 5 | 1 | 0 |
+| ***Lutjanus sebae*** | 0 | 4 | 0 |
 | ***Oxymonacanthus longirostris*** | 0 | 0 | 7 |
-
-> No notebook também está implementada uma rotina de **validação cruzada estratificada (5-fold)** para comparar hiperparâmetros (`C` da Regressão Logística) e modelos alternativos (`SVC` e `RandomForestClassifier`).
 
 ---
 
 ## Estrutura do Repositório
-- `Identificador_de_peixes.html` — Protótipo web standalone (roda 100% offline no navegador com os pesos já embarcados).
+- `Identificador_de_peixes.html` — Protótipo web standalone (roda 100% offline no navegador com os pesos de Cor + Silhueta já embarcados).
 - `Treinamento_peixes.ipynb` — Notebook do Google Colab com inferência, cálculo de métricas salvas, validação cruzada e reprodução completa do treinamento.
+- `modelo_treinado.json` — Pesos, vieses e métricas exportados do treinamento mais recente.
 - `README.md` — Documentação do projeto.
 
 ---
@@ -88,19 +103,19 @@ Cada histograma recebe normalização por raiz quadrada, resultando em um vetor 
 1. Abra o arquivo `Treinamento_peixes.ipynb` no [Google Colab](https://colab.research.google.com/).
 2. Execute as duas primeiras células de código para testar a classificação com os pesos pré-treinados.
 3. Execute a célula da **Etapa 4** para visualizar as métricas detalhadas e a matriz de confusão.
-4. *(Opcional)* Para reproduzir o treinamento e a validação cruzada, envie o arquivo `.zip` original do Kaggle no painel **Arquivos** (`/content`) e execute as duas últimas células.
+4. *(Opcional)* Para reproduzir o treinamento e a validação cruzada, envie um `.zip` com as subpastas das espécies (ou o ZIP original do Kaggle) em `/content` e execute as duas últimas células.
 
 ---
 
 ## Limitações e Trabalhos Futuros
-- O modelo é restrito às três espécies treinadas (outras espécies ou imagens sem peixe também receberão uma dessas classes; há um alerta automático quando a confiança fica abaixo de 60%).
-- Por se basear em histogramas de cor e em uma amostra reduzida (73 imagens), variações fortes de iluminação, fundo ou enquadramento podem causar confusões — como observado entre *Caranx melampygus* e *Lutjanus bohar*.
-- **Próximos passos:** ampliar o conjunto de dados e o número de espécies, aplicar aumento de dados (*data augmentation*) e avaliar redes neurais convolucionais com *Transfer Learning* (ex.: MobileNetV2) para capturar forma e textura além da cor.
+- O modelo é restrito às três espécies treinadas (outras espécies ou imagens sem peixe também receberão uma das três classes; há avisos automáticos para confiança abaixo de 60% ou imagens sem contornos definidos).
+- Por se tratar de um conjunto enxuto (66 imagens), fotos com ângulos extremos ou iluminação muito distinta podem gerar confusões pontuais (como 1 foto de *Lutjanus bohar* classificada como *Lutjanus sebae*).
+- **Próximos passos:** ampliar o conjunto de dados e o número de espécies, aplicar aumento de dados (*data augmentation*) e avaliar redes neurais convolucionais com *Transfer Learning* (ex.: MobileNetV2).
 
 ---
 
 ## Referências
+- DALAL, N.; TRIGGS, B. *Histograms of Oriented Gradients for Human Detection*. IEEE Computer Society Conference on Computer Vision and Pattern Recognition (CVPR), 2005.
 - PEDREGOSA, F. et al. *Scikit-learn: Machine Learning in Python*. Journal of Machine Learning Research, v. 12, p. 2825–2830, 2011.
 - SRINIVASAN, S. *Fish Species Image Data*. Kaggle. Disponível em: https://www.kaggle.com/datasets/sripaadsrinivasan/fish-species-image-data.
 - SWAIN, M. J.; BALLARD, D. H. *Color Indexing*. International Journal of Computer Vision, v. 7, n. 1, p. 11–32, 1991.
-
