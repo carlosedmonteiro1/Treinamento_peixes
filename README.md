@@ -86,8 +86,7 @@ Na versão inicial (baseada apenas em histogramas de cor), o modelo sofria com v
 
 ## Estrutura do Repositório
 - `Identificador_de_peixes.html` — Protótipo web standalone (roda 100% offline no navegador com os pesos de Cor + Silhueta já embarcados).
-- `Treinamento_peixes.ipynb` — Notebook do Google Colab com inferência, cálculo de métricas salvas, validação cruzada e reprodução completa do treinamento.
-- `modelo_treinado.json` — Pesos, vieses e métricas exportados do treinamento mais recente.
+- `Treinamento_peixes.ipynb` — Notebook do Google Colab com inferência, cálculo de métricas salvas, validação cruzada e reprodução completa do treinamento (exporta `modelo_treinado.json`).
 - `README.md` — Documentação do projeto.
 
 ---
@@ -97,7 +96,7 @@ Na versão inicial (baseada apenas em histogramas de cor), o modelo sofria com v
 ### 1. Protótipo Web (mais rápido)
 1. Baixe ou clone este repositório.
 2. Abra o arquivo `Identificador_de_peixes.html` diretamente em qualquer navegador moderno (Chrome, Firefox, Edge).
-3. Clique em **Escolher foto** e selecione uma imagem (`.jpg`, `.png` ou `.webp`) com um único peixe em destaque.
+3. **Arraste e solte** uma foto na página, **cole com `Ctrl+V`** ou clique em **Escolher foto** (`.jpg`, `.png` ou `.webp`) com um único peixe em destaque.
 
 ### 2. Notebook no Google Colab
 1. Abra o arquivo `Treinamento_peixes.ipynb` no [Google Colab](https://colab.research.google.com/).
